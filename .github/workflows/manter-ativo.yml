@@ -1,0 +1,52 @@
+# SGQ Obra — mantém o banco (Supabase) ativo
+# O Supabase gratuito pausa o projeto depois de 7 dias sem consultas.
+# Esta tarefa faz uma consulta simples a cada 3 dias. Não lê nem altera dados da obra.
+# Se falhar, o GitHub manda um e-mail para você.
+name: Manter o banco ativo
+
+on:
+  schedule:
+    - cron: "23 10 */3 * *"   # a cada 3 dias, 07:23 (horário de Brasília)
+  workflow_dispatch:           # botão "Run workflow" para testar na hora
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Consultar o banco
+        run: |
+          CFG=$(git ls-files | grep -m1 'config\.js$' || true)
+          if [ -z "$CFG" ]; then echo "::error::Não achei o config.js no repositório."; exit 1; fi
+          URL=$(sed -n 's/.*supabaseUrl: *"\([^"]*\)".*/\1/p' "$CFG" | head -1)
+          KEY=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' "$CFG" | head -1)
+          case "$URL" in https://*) ;; *) echo "::error::O config.js não tem a URL do Supabase preenchida."; exit 1;; esac
+          for i in 1 2 3; do
+            if R=$(curl -fsS -X POST "$URL/rest/v1/rpc/sgq_ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'); then
+              echo "Banco respondeu: $R"; exit 0
+            fi
+            echo "Tentativa $i falhou; tentando de novo em 30 s…"; sleep 30
+          done
+          echo "::error::O banco não respondeu. Se o projeto foi pausado, reative em supabase.com > projeto > Resume project. Se for a primeira vez, confira se rodou o script atualizacao-05-manter-ativo.sql."
+          exit 1
+
+      - name: Evitar que o GitHub desligue este agendamento
+        # O GitHub desliga agendamentos após 60 dias sem mudança no repositório.
+        # Se já passaram 45 dias da última mudança, grava a data num arquivo pequeno.
+        run: |
+          ULT=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - ULT )) -gt $((45*86400)) ]; then
+            mkdir -p .github
+            date -u +%Y-%m-%dT%H:%M:%SZ > .github/ultimo-ping.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/ultimo-ping.txt
+            git commit -m "Mantém o agendamento do banco ativo"
+            git push
+          else
+            echo "Repositório com atividade recente; nada a fazer."
+          fi
