@@ -3,7 +3,7 @@
 // verdade (Supabase) nunca passam por aqui — isso é feito pelo próprio app, com a cópia que
 // ele guarda no navegador (ver src/lib/cache.ts e src/lib/filaOffline.ts).
 //
-// 1796925443490 é trocado pelo build.mjs por um número que muda a cada publicação, para o celular
+// 1797034577060 é trocado pelo build.mjs por um número que muda a cada publicação, para o celular
 // trocar de cache sozinho quando uma versão nova é publicada.
 const CACHE = "sgq-casca-__V__";
 const CASCA = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./icone-192.png", "./icone-512.png"];
@@ -23,7 +23,7 @@ self.addEventListener("activate", (ev) => {
   ev.waitUntil(
     caches
       .keys()
-      .then((nomes) => Promise.all(nomes.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+      .then((nomes) => Promise.all(nomes.filter((n) => n !== CACHE && !n.startsWith("sgq-anexos")).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   );
 });
